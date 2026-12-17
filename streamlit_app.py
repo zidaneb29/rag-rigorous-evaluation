@@ -1,4 +1,4 @@
-"""Local evidence retrieval and a read-only QASPER evaluation dashboard."""
+"""Local paper QA, evidence retrieval and recorded retrieval results."""
 
 import os
 from pathlib import Path
@@ -6,6 +6,7 @@ from time import perf_counter
 
 import altair as alt
 import streamlit as st
+from rag_eval import portfolio
 
 from rag_eval.ui_data import (
     DASHBOARD_FILES, METHODS, SCOPES, DevelopmentCatalog, Explorer, load_config, load_dashboard, load_snapshot,
@@ -14,7 +15,7 @@ from rag_eval.ui_data import (
 
 
 ROOT = Path(__file__).resolve().parent
-TITLE = "Evidence Retrieval and Evaluation on QASPER"
+TITLE = "Paper QA & Evidence Retrieval"
 METRICS = {"recall@1": "Recall@1", "recall@5": "Recall@5", "recall@10": "Recall@10",
            "mrr@20": "MRR@20", "ndcg@5": "nDCG@5"}
 PATTERNS = {
@@ -280,6 +281,113 @@ def dashboard(config):
             function(*args)
 
 
+@st.cache_resource(max_entries=1, show_spinner=False)
+def demo_engine(paper_id, backend):
+    return portfolio.DemoExplorer(ROOT, paper_id, backend=backend)
+
+
+def ask():
+    st.header("Ask a Paper")
+    try:
+        from rag_eval.portfolio_api import APPROVED, generate
+    except ModuleNotFoundError:
+        APPROVED = {}  # Retrieval-only installation
+    from rag_eval import public_live
+    enabled = bool(APPROVED.get("demo"))
+    if public_live.session is not None and not enabled:
+        generate = public_live.session.generate
+        enabled = True
+        st.caption(public_live.session.summary())
+    if enabled:
+        st.info("Live mode · Review the retrieved passages before sending one request to GPT-5.4 mini.")
+    else:
+        st.caption("Offline preview · Scripted mock answers for examples. Custom questions search locally.")
+    titles = {portfolio.DEMO: "Synthetic study · " + portfolio.TITLE}
+    titles.update({pid: paper.title for pid, paper in portfolio.PAPERS.items()})
+    pid = st.selectbox("Paper", list(titles), format_func=titles.get, key="ask_paper")
+    paper = portfolio.PAPERS.get(pid)
+    examples = paper.questions if paper else portfolio.QUESTIONS
+    if paper:
+        st.caption(f"{paper.authors} ({paper.year}) · © Association for Computational Linguistics · "
+                   f"[Original paper]({paper.source}) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)  "
+                   "\nSearch covers six adapted passages. Follow the page links to verify the original text.")
+    with st.container(border=True):
+        example = st.selectbox("Try a question", examples, key="ask_example")
+        if st.session_state.get("previous_example") != (pid, example):
+            st.session_state.ask_question = example
+            st.session_state.previous_example = (pid, example)
+        question = st.text_input("Question", key="ask_question", max_chars=1000).strip()
+        method = st.radio("Retrieval", list(METHODS), format_func=METHODS.get,
+                          horizontal=True, key="ask_method")
+        backend = "memory"
+        if method != "bm25":
+            backends = {"memory": "In memory", "pgvector": "PostgreSQL · pgvector"}
+            backend = st.radio("Dense index", list(backends), format_func=backends.get,
+                               horizontal=True, key="ask_backend")
+        submit = st.button("Retrieve passages" if enabled else "Preview answer",
+                           type="primary", disabled=not question)
+        if method != "bm25":
+            st.caption("Uses local model assets. BM25 runs without model downloads.")
+    selection = (pid, question, method, backend, enabled)
+    if st.session_state.get("asked") != selection:
+        st.session_state.pop("answer", None)
+    if submit and "answer" not in st.session_state:
+        try:
+            with st.spinner("Finding evidence…"):
+                result = demo_engine(pid, backend).search(question, pid, method, 3)
+                start = perf_counter()
+                response = None if enabled else portfolio.preview(question, result)
+                elapsed = (perf_counter() - start) * 1000
+                st.session_state.answer = (result, response, elapsed)
+                st.session_state.asked = selection
+        except Exception:
+            if backend == "pgvector":
+                st.error("Check the local database, ingestion and model assets, or select In memory to continue.")
+            else:
+                st.error("Retrieval unavailable. Try BM25 or check the local model assets.")
+            return
+    if "answer" not in st.session_state:
+        st.caption("Only the selected paper is searched. The QASPER explorer stays local.")
+        return
+    result, response, elapsed = st.session_state.answer
+    if enabled and response is None and portfolio.eligible(result):
+        st.warning("Send this question and the three passages below to OpenAI only if your question "
+                   "is safe to share. Maximum planned reservation $0.006144. Confirm in the local terminal.")
+        if st.button("Generate once with GPT-5.4 mini", key="ask_live"):
+            try:
+                with st.spinner("Enter the restricted key in the local terminal. Blank cancels."):
+                    response = generate(question, result)
+                st.session_state.answer = (result, response, response["seconds"] * 1000)
+            except Exception:
+                st.error("No verified answer. Check the local configuration and spending record. Do not retry.")
+                return
+            st.rerun()
+    cited = set()
+    left, right = st.columns(2)
+    left.metric("Retrieval", f"{result['request_ms']:.2f} ms")
+    if response is not None:
+        live = "usage" in response
+        right.metric("Generation" if live else "Mock response", f"{elapsed:.2f} ms")
+        st.subheader("GPT-5.4 mini answer" if live else "Mock answer")
+        if live:
+            st.caption(f"{response['usage']['total']} tokens · Estimated USD {response['cost']}")
+        if response["state"] == "answer":
+            for claim in response["claims"]:
+                cited.update(claim["citations"])
+                st.text(claim["text"] + "  " + " ".join(f"[{ref}]" for ref in claim["citations"]))
+        else:
+            st.info("Insufficient evidence to answer." if live or question in examples else
+                    "No scripted answer for this question. Inspect the retrieved passages below.")
+    st.subheader("Retrieved passages")
+    for i, row in enumerate(result["passages"], 1):
+        ref = f"P{i}"
+        with st.expander(f"{ref} · {row['section']}" + (" · Cited" if ref in cited else ""),
+                         expanded=response is None or ref in cited):
+            st.text(row["text"])
+            link = f" · [View original PDF page]({paper.page_url(row['chunk_id'])})" if paper else ""
+            st.caption(f"{row['score_label']} · {row['score']:.4f}" + link)
+
+
 def main():
     st.set_page_config(page_title=TITLE, layout="wide")
     st.html("""<style>
@@ -287,18 +395,22 @@ def main():
       [data-testid="stText"] {white-space: pre-wrap; overflow-wrap: anywhere;}
     </style>""")
     st.title(TITLE)
-    st.caption("Inspect technical evidence and compare retrieval quality, uncertainty, and CPU cost.")
+    st.caption("Trace answers to source passages and compare retrieval quality and latency.")
     try:
         config = load_config(Path(os.environ.get("QASPER_UI_CONFIG", ROOT / "configs/ui.toml")))
     except (OSError, ValueError, KeyError) as error:
         display_error(error)
         return
-    page = st.sidebar.radio("View", ["Paper explorer", "Evaluation dashboard"], key="page")
-    st.sidebar.caption("QASPER v0.3 · Offline retrieval")
-    if page == "Paper explorer":
+    page = st.sidebar.radio("View", ["Ask a Paper", "Paper explorer", "Evaluation dashboard"],
+                            index=0 if st.query_params.get("view") == "ask" else 1, key="page")
+    st.sidebar.caption("Ask a Paper · 3 ACL papers and 1 synthetic study · QASPER search stays local")
+    if page == "Ask a Paper":
+        ask()
+    elif page == "Paper explorer":
         explorer(config)
     else:
         dashboard(config)
 
 
-main()
+if __name__ == "__main__":
+    main()

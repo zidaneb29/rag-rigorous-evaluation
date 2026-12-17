@@ -1,0 +1,18 @@
+services:
+  db:
+    image: pgvector/pgvector:0.8.2-pg17-bookworm
+    environment:
+      POSTGRES_DB: paperqa
+      POSTGRES_USER: paperqa
+      POSTGRES_PASSWORD: ${RAG_DB_PASSWORD:?Set the local database password first}
+    ports:
+      - "127.0.0.1:${RAG_DB_PORT:-55432}:5432"
+    volumes:
+      - paperqa_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paperqa -d paperqa"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+volumes:
+  paperqa_data:

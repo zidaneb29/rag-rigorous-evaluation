@@ -1,5 +1,21 @@
 # Data, models and dependency attribution
 
+## Ask a Paper
+
+The interactive reading collection in `rag_eval/papers.py` condenses and paraphrases six passages per paper. Headings, questions and wording have been adapted for the demo. Each passage links to its PDF page. These ACL publications are © Association for Computational Linguistics in their publication years, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) per the [ACL copyright policy](https://aclanthology.org/faq/copyright/). The adaptations exclude third-party illustrations and example data. No endorsement is implied.
+
+- Jacob Devlin, Ming-Wei Chang, Kenton Lee and Kristina Toutanova (2019). [BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding](https://aclanthology.org/N19-1423/). NAACL-HLT.
+- Nils Reimers and Iryna Gurevych (2019). [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://aclanthology.org/D19-1410/). EMNLP-IJCNLP.
+- Vladimir Karpukhin, Barlas Oguz, Sewon Min, Patrick Lewis, Ledell Wu, Sergey Edunov, Danqi Chen and Wen-tau Yih (2020). [Dense Passage Retrieval for Open-Domain Question Answering](https://aclanthology.org/2020.emnlp-main.550/). EMNLP.
+
+The question and citation screenshots show the BERT adaptation above. The archived [evidence screenshot](images/streamlit-evidence.png) shows text extracted by QASPER from [Vu et al. (2016), §6](https://aclanthology.org/N16-1065/), © 2016 Association for Computational Linguistics, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+## Optional services and libraries
+
+The application uses the [OpenAI Python SDK](https://github.com/openai/openai-python), [tiktoken](https://github.com/openai/tiktoken) and [Ragas](https://github.com/vibrantlabsai/ragas) for optional generation or evaluation. The database option uses [PostgreSQL](https://www.postgresql.org/), [pgvector](https://github.com/pgvector/pgvector) and [Psycopg](https://www.psycopg.org/). These dependencies, tokenizer vocabulary and database images are installed separately. No access credentials or private campaign records are distributed.
+
+## Retrieval and evaluation
+
 - **QASPER v0.3** is by Pradeep Dasigi and colleagues at Ai2. Cite their 2021 paper, *A Dataset of Information-Seeking Questions and Answers Anchored in Research Papers*. The dataset card lists CC BY 4.0. Underlying papers can carry individual rights, so the proposed release excludes full texts, excerpts, questions, reference answers, raw annotations, and archives. Download the official archives using the setup and reproduction instructions. [Paper](https://aclanthology.org/2021.naacl-main.365/) · [Dataset card](https://huggingface.co/datasets/allenai/qasper/blob/9834d7e5a315da3a8c5df41024929af4462b80ce/README.md) · [arXiv licenses](https://info.arxiv.org/help/license/index.html)
 - **BGE-small-en-v1.5** is published by BAAI under MIT. **ms-marco-MiniLM-L6-v2** is published by Sentence Transformers under Apache-2.0. The setup uses hash-pinned official ONNX exports. No weights are bundled. [BGE card](https://huggingface.co/BAAI/bge-small-en-v1.5) · [MiniLM card](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2)
 - **Retrieval dependencies** are NumPy (BSD-3-Clause), ONNX Runtime (MIT), Hugging Face Tokenizers (Apache-2.0), rank-bm25 (Apache-2.0), and psutil (BSD-3-Clause). They are installed separately from their package distributions. [NumPy](https://numpy.org/doc/stable/license.html) · [ONNX Runtime](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) · [Tokenizers](https://github.com/huggingface/tokenizers/blob/main/LICENSE) · [rank-bm25](https://github.com/dorianbrown/rank_bm25/blob/master/LICENSE) · [psutil](https://github.com/giampaolo/psutil/blob/master/LICENSE)

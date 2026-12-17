@@ -142,6 +142,9 @@ class Explorer:
         with self.lock:
             return self._search(question, paper_id, method, k)
 
+    def _dense_engine(self):
+        return Retrieval(self.chunks, method="dense", vectors=self._vectors(), encoder=self._model("dense"))
+
     def _search(self, question, paper_id, method, k):
         search_ms = 0.0
         wall = perf_counter()
@@ -161,8 +164,7 @@ class Explorer:
                 self.sparse = Retrieval(self.chunks, method="bm25")
             sparse = [(chunk.id, value) for chunk, value in query(self.sparse.search, question, depth, paper_id)]
         if method != "bm25":
-            vectors = self._vectors()
-            engine = Retrieval(self.chunks, method="dense", vectors=vectors, encoder=self._model("dense"))
+            engine = self._dense_engine()
             dense = [(chunk.id, value) for chunk, value in query(engine.search, question, depth, paper_id)]
             del engine
         scores = dense if method == "dense" else sparse
